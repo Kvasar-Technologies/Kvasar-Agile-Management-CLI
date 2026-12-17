@@ -332,45 +332,6 @@ npm run build  # Build to dist/
 npm run typecheck
 ```
 
-## Publishing
-
-### Build
-
-```bash
-npm run build
-```
-
-### Pre-publish validation
-
-```bash
-npm pack --dry-run  # Inspect what will be published
-npm pack            # Create .tgz for manual inspection
-```
-
-### Publish
-
-```bash
-npm publish          # Uses prepublishOnly → build + typecheck first
-npm publish --tag beta  # For pre-release versions
-```
-
-### Version bumping
-
-```bash
-npm run version:patch  # 0.2.0 → 0.2.1
-npm run version:minor  # 0.2.0 → 0.3.0
-npm run version:major  # 0.2.0 → 1.0.0
-```
-
-### Release checklist
-
-1. Update version with one of the `npm run version:*` scripts
-2. Run `npm pack --dry-run` and verify the file list
-3. Run `npm pack` and inspect the `.tgz` manually
-4. Publish with `npm publish`
-5. Verify installation from a clean directory: `npm install -g @kvasar/cli`
-6. Tag the release in git: `git tag v<version> && git push --tags`
-
 ## License
 
 MIT © Kvasar Technologies
