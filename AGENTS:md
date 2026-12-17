@@ -1,8 +1,0 @@
-# Moved
-
-This misnamed draft has been replaced by the official, accurate agent guide:
-
-- Repository: [`AGENTS.md`](AGENTS.md)
-- Download URL:
-  <https://landing.kvasar.tech/AGENTS.md>
-- Also bundled in the `@kvasar/cli` npm package as `AGENTS.md`.

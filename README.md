@@ -332,8 +332,6 @@ npm run build  # Build to dist/
 npm run typecheck
 ```
 
-See [CLI_IMPLEMENTATION.md](CLI_IMPLEMENTATION.md) for full implementation details.
-
 ## Publishing
 
 ### Build
