@@ -4,6 +4,8 @@ import { Command } from 'commander';
 import { loginCommand } from './auth/login.js';
 import { logoutCommand } from './auth/logout.js';
 import { whoamiCommand } from './auth/whoami.js';
+import { registerCommand } from './auth/register.js';
+import { authCommand } from './auth/index.js';
 
 // Resource commands
 import { valueStreamsCommand } from './value-streams.js';
@@ -35,10 +37,12 @@ import { authChangeCommand } from './auth-change.js';
  * Register all CLI commands
  */
 export function registerAllCommands(program: Command): void {
-  // Auth top-level commands
+  // Auth top-level commands (legacy) and auth subcommand group
   program.addCommand(loginCommand);
   program.addCommand(logoutCommand);
   program.addCommand(whoamiCommand);
+  program.addCommand(registerCommand);
+  program.addCommand(authCommand);
 
   // Resource command groups
    program.addCommand(valueStreamsCommand);

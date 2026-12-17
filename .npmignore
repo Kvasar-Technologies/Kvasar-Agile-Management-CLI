@@ -12,13 +12,15 @@ vitest.config.*
 .env.*
 !.env.example
 
-# Documentation (published in README only)
+# Documentation (README and AGENTS.md are published with the package)
 CLI_IMPLEMENTATION.md
 PAYMENT_CLI_PROPOSAL.md
 kvasar-qualified-leads.md
+AGENT_ONBOARDING_ANALYSIS.md
 api-docs.txt
 *.md
-!.README.md
+!README.md
+!AGENTS.md
 
 # Agent configs (NOT for production users)
 AGENTS:md

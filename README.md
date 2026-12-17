@@ -48,24 +48,70 @@ npm link  # from source
 
 ### Configuration
 
-The CLI uses Auth0 Device Flow for authentication. Set these environment variables:
+Defaults are embedded in the CLI. Override via environment variables if needed:
 
 ```bash
+export KVASAR_API_URL=https://api.kvasar.tech
 export AUTH0_DOMAIN=https://kvasar-pro.eu.auth0.com
 export AUTH0_CLIENT_ID=TJAjLrdPvFPDBqtSr15fvIer15Ocl9EI
 export AUTH0_AUDIENCE=https://api.kvasar.tech/api/v1/
-export KVASAR_API_URL=https://api.kvasar.tech
 ```
 
-These defaults are already embedded in the CLI. Override via env vars if needed.
+### Authentication and registration
 
-### Authentication
+Check the current session (JSON output, exit code 0 when authenticated):
+
+```bash
+kvasar auth status --output json
+```
+
+Browser/device-code flow (existing behavior):
 
 ```bash
 kvasar login
 ```
 
-Follow the browser-based flow to authenticate.
+Headless login for SSH, CI, containers, and AI agents (no browser or localhost callback server):
+
+```bash
+# Interactive hidden password prompt
+kvasar auth login --headless
+
+# Non-interactive: password read securely from stdin (never passed as an argument)
+kvasar auth login --headless --email user@example.com --password-stdin --non-interactive < /run/secrets/kvasar_password
+```
+
+Headless registration for new users (creates the account then logs in automatically):
+
+```bash
+kvasar auth register --headless \
+  --email new@example.com --username newuser --name "New User" \
+  --password-stdin --non-interactive < /run/secrets/kvasar_password
+```
+
+Other auth commands:
+
+```bash
+kvasar auth whoami --json
+kvasar auth status --verify --output json   # verify authentication + workspace access
+kvasar auth logout
+```
+
+Sessions are stored in an AES-256-GCM encrypted file (`~/.config/kvasar-cli/tokens.enc`,
+mode `0600`; override directory with `KVASAR_CONFIG_DIR`). Passwords are never stored. You can
+also supply an access token via `KVASAR_API_TOKEN` or `--access-token`.
+
+### AI agent onboarding
+
+Official agent instructions are available at:
+
+<https://landing.kvasar.tech/AGENTS.md>
+
+The same `AGENTS.md` is published from the landing site (`landing_kvasar_tech/public/AGENTS.md`)
+and included in the npm package. A GitHub copy is also available at
+<https://raw.githubusercontent.com/Kvasar-Technologies/Kvasar-Agile-Management-CLI/main/AGENTS.md>. It covers browser-free installation,
+status checks, headless login and registration, command reference, error codes, and the full
+terminal onboarding workflow.
 
 
 ## Organization & Business management

@@ -26,6 +26,8 @@ export const CONFIG = {
     refreshTokenKey: 'kvasar-refresh-token',
     expiresAtKey: 'kvasar-token-expires-at',
     idTokenKey: 'kvasar-id-token',
+    authMethodKey: 'kvasar-auth-method',
+    userProfileKey: 'kvasar-user-profile',
   },
 
   // Device flow polling configuration
@@ -33,6 +35,9 @@ export const CONFIG = {
     pollIntervalMs: 5000, // Poll every 5 seconds
     pollTimeoutMs: 60 * 60 * 1000, // 60 minutes max wait
   },
+
+  // HTTP request timeout for auth/API calls
+  requestTimeoutMs: 30 * 1000,
 };
 
 // Validation

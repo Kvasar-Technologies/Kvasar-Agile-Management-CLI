@@ -43,14 +43,47 @@ For create/update operations, data can be provided via:
 
 Prefer inline flags for simple entity creation. Use `--file` for complex payloads with nested structures.
 
-## Authentication
+## Authentication and registration
 
-Authentication uses Auth0 Device Authorization Flow:
-- `kvasar login` - Authenticate via browser
-- `kvasar logout` - Clear stored credentials
-- `kvasar whoami` - Show current user
+Two authentication paths are available:
 
-Tokens are securely stored using system keychain/keytar.
+- **Browser/device flow (legacy default):** `kvasar login` uses Auth0 Device Authorization Flow.
+- **Headless (no browser/GUI/localhost callback):** uses the Kvasar backend credential endpoints.
+
+Commands:
+
+- `kvasar auth status [--refresh] [--verify] [--output json|pretty|text] [--quiet]`
+  - JSON by default, exit code `0` when authenticated, `1` otherwise.
+  - `--verify` checks workspace access using `GET /api/v1/organizations/`.
+- `kvasar auth login --headless [--email <email> | --username <username>] [--password-stdin] [--non-interactive] [--force]`
+  - Uses `POST /api/v1/login`; supports hidden interactive prompt, `--password-stdin`, or
+    `KVASAR_PASSWORD` (never a `--password` CLI argument).
+- `kvasar auth register --headless --email <email> --username <username> --name <name> [--password-stdin] [--non-interactive]`
+  - Uses `POST /api/v1/register` then `POST /api/v1/login`; collects only fields required by the
+    backend (email, username, name, password; max lengths 50/50/50/120).
+- `kvasar auth logout [--keep-tokens]`
+- `kvasar auth whoami [--json] [--pretty]`
+- Legacy top-level aliases: `kvasar login`, `kvasar logout`, `kvasar whoami`, `kvasar register`.
+- `KVASAR_API_TOKEN` or `--access-token <token>` supplies an access token override for automation.
+- `KVASAR_CONFIG_DIR` overrides the credential directory (default `~/.config/kvasar-cli`).
+
+Session storage:
+
+- Default: AES-256-GCM encrypted file `~/.config/kvasar-cli/tokens.enc` (mode `0600`, atomic
+  writes). Keytar is optional via `KVASAR_USE_KEYTAR=1`.
+- Passwords are never stored or printed.
+- Expired tokens refresh automatically: Auth0 refresh token for device-flow sessions, or
+  `GET /api/v1/refresh_token` for headless password sessions. Rejected refresh clears stored
+  credentials; network errors preserve them.
+- Auth status distinguishes authentication from workspace authorization (`WORKSPACE_FORBIDDEN`
+  on HTTP 403).
+
+Error codes returned by headless auth commands: `VALIDATION_ERROR`, `INVALID_CREDENTIALS`,
+`ACCOUNT_EXISTS`, `NETWORK_ERROR`, `AUTH_ERROR`, `WORKSPACE_FORBIDDEN`, `SERVER_ERROR`, and
+`LOGIN_AFTER_REGISTER_FAILED` (account created but auto-login failed; run headless login).
+
+See `AGENTS.md` for the official agent onboarding guide and `AGENT_ONBOARDING_ANALYSIS.md` for
+the architecture analysis.
 
 ## Pagination Response Format
 

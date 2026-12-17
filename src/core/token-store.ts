@@ -6,7 +6,12 @@ import { createHash } from 'crypto';
 import { CONFIG } from './config.js';
 
 /**
- * Token storage abstraction using keytar (preferred) with encrypted file fallback
+ * Token storage abstraction using keytar (optional) with encrypted file fallback.
+ *
+ * The file fallback is the default so authentication works in headless
+ * environments (SSH, CI, containers, AI agent terminals). It stores an
+ * AES-256-GCM encrypted JSON blob in ~/.config/kvasar-cli/tokens.enc with
+ * mode 0600. Passwords are never persisted.
  */
 
 // Lazy-load keytar only when explicitly requested to avoid issues on headless/serial terminals
@@ -97,10 +102,12 @@ async function decrypt(encryptedBase64: string): Promise<string> {
 }
 
 /**
- * Get fallback storage directory
+ * Get storage directory (override with KVASAR_CONFIG_DIR for tests/CI)
  */
 function getStorageDir(): string {
-  const dir = path.join(homedir(), '.config', 'kvasar-cli');
+  const dir = process.env.KVASAR_CONFIG_DIR
+    ? path.resolve(process.env.KVASAR_CONFIG_DIR)
+    : path.join(homedir(), '.config', 'kvasar-cli');
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   }
@@ -115,7 +122,7 @@ function getStoragePath(): string {
 }
 
 /**
- * Token Store - wraps both keytar and fallback file storage
+ * Token Store - wraps both keytar and encrypted fallback file storage
  */
 export class TokenStore {
   private useKeytar: boolean;
@@ -137,69 +144,74 @@ export class TokenStore {
   }
 
   async setAccessToken(token: string): Promise<void> {
-    if (this.useKeytar) {
-      await keytar.setPassword(CONFIG.tokens.serviceName, CONFIG.tokens.accessTokenKey, token);
-    } else {
-      await this.setFallback(CONFIG.tokens.accessTokenKey, token);
-    }
+    await this.setValue(CONFIG.tokens.accessTokenKey, token);
   }
 
   async getAccessToken(): Promise<string | null> {
-    if (this.useKeytar) {
-      return await keytar.getPassword(CONFIG.tokens.serviceName, CONFIG.tokens.accessTokenKey);
-    } else {
-      return await this.getFallback(CONFIG.tokens.accessTokenKey);
-    }
+    return await this.getValue(CONFIG.tokens.accessTokenKey);
   }
 
   async setRefreshToken(token: string): Promise<void> {
-    if (this.useKeytar) {
-      await keytar.setPassword(CONFIG.tokens.serviceName, CONFIG.tokens.refreshTokenKey, token);
-    } else {
-      await this.setFallback(CONFIG.tokens.refreshTokenKey, token);
-    }
+    await this.setValue(CONFIG.tokens.refreshTokenKey, token);
   }
 
   async getRefreshToken(): Promise<string | null> {
-    if (this.useKeytar) {
-      return await keytar.getPassword(CONFIG.tokens.serviceName, CONFIG.tokens.refreshTokenKey);
-    } else {
-      return await this.getFallback(CONFIG.tokens.refreshTokenKey);
-    }
+    return await this.getValue(CONFIG.tokens.refreshTokenKey);
   }
 
   async setExpiresAt(timestamp: number): Promise<void> {
-    if (this.useKeytar) {
-      await keytar.setPassword(CONFIG.tokens.serviceName, CONFIG.tokens.expiresAtKey, String(timestamp));
-    } else {
-      await this.setFallback(CONFIG.tokens.expiresAtKey, String(timestamp));
-    }
+    await this.setValue(CONFIG.tokens.expiresAtKey, String(timestamp));
   }
 
   async getExpiresAt(): Promise<number | null> {
-    if (this.useKeytar) {
-      const val = await keytar.getPassword(CONFIG.tokens.serviceName, CONFIG.tokens.expiresAtKey);
-      return val ? parseInt(val, 10) : null;
-    } else {
-      const val = await this.getFallback(CONFIG.tokens.expiresAtKey);
-      return val ? parseInt(val, 10) : null;
-    }
+    const val = await this.getValue(CONFIG.tokens.expiresAtKey);
+    return val ? parseInt(val, 10) : null;
   }
 
   async setIdToken(token: string): Promise<void> {
-    if (this.useKeytar) {
-      await keytar.setPassword(CONFIG.tokens.serviceName, CONFIG.tokens.idTokenKey, token);
-    } else {
-      await this.setFallback(CONFIG.tokens.idTokenKey, token);
-    }
+    await this.setValue(CONFIG.tokens.idTokenKey, token);
   }
 
   async getIdToken(): Promise<string | null> {
-    if (this.useKeytar) {
-      return await keytar.getPassword(CONFIG.tokens.serviceName, CONFIG.tokens.idTokenKey);
-    } else {
-      return await this.getFallback(CONFIG.tokens.idTokenKey);
+    return await this.getValue(CONFIG.tokens.idTokenKey);
+  }
+
+  async setAuthMethod(method: string): Promise<void> {
+    await this.setValue(CONFIG.tokens.authMethodKey, method);
+  }
+
+  async getAuthMethod(): Promise<string | null> {
+    return await this.getValue(CONFIG.tokens.authMethodKey);
+  }
+
+  async setUserProfile(profile: Record<string, unknown>): Promise<void> {
+    await this.setValue(CONFIG.tokens.userProfileKey, JSON.stringify(profile));
+  }
+
+  async getUserProfile(): Promise<Record<string, unknown> | null> {
+    const raw = await this.getValue(CONFIG.tokens.userProfileKey);
+    if (!raw) return null;
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : null;
+    } catch {
+      return null;
     }
+  }
+
+  /**
+   * Store multiple values in a single atomic write (file fallback).
+   * Used to persist a complete session without leaving partially written state
+   * if the process is interrupted.
+   */
+  async setMany(values: Record<string, string>): Promise<void> {
+    if (this.useKeytar) {
+      for (const [key, value] of Object.entries(values)) {
+        await keytar.setPassword(CONFIG.tokens.serviceName, key, value);
+      }
+      return;
+    }
+    await this.setFallbackMany(values);
   }
 
   async clearAll(): Promise<void> {
@@ -208,6 +220,8 @@ export class TokenStore {
       await keytar.deletePassword(CONFIG.tokens.serviceName, CONFIG.tokens.refreshTokenKey);
       await keytar.deletePassword(CONFIG.tokens.serviceName, CONFIG.tokens.expiresAtKey);
       await keytar.deletePassword(CONFIG.tokens.serviceName, CONFIG.tokens.idTokenKey);
+      await keytar.deletePassword(CONFIG.tokens.serviceName, CONFIG.tokens.authMethodKey);
+      await keytar.deletePassword(CONFIG.tokens.serviceName, CONFIG.tokens.userProfileKey);
     } else {
       try {
         fs.unlinkSync(getStoragePath());
@@ -217,8 +231,27 @@ export class TokenStore {
     }
   }
 
+  private async getValue(key: string): Promise<string | null> {
+    if (this.useKeytar) {
+      return await keytar.getPassword(CONFIG.tokens.serviceName, key);
+    }
+    return await this.getFallback(key);
+  }
+
+  private async setValue(key: string, value: string): Promise<void> {
+    if (this.useKeytar) {
+      await keytar.setPassword(CONFIG.tokens.serviceName, key, value);
+    } else {
+      await this.setFallback(key, value);
+    }
+  }
+
   // Fallback file storage methods
   private async setFallback(key: string, value: string): Promise<void> {
+    await this.setFallbackMany({ [key]: value });
+  }
+
+  private async setFallbackMany(values: Record<string, string>): Promise<void> {
     const path = getStoragePath();
     let data: Record<string, string> = {};
 
@@ -231,12 +264,30 @@ export class TokenStore {
       }
     }
 
-    data[key] = value;
+    Object.assign(data, values);
     const jsonStr = JSON.stringify(data);
     if (!jsonStr) return;
 
     const encrypted = await encrypt(jsonStr, this.getUserSalt());
-    fs.writeFileSync(path, encrypted, { mode: 0o600 });
+    // Write atomically so an interrupted registration/login cannot leave a
+    // partially written or corrupted credential file behind.
+    const tmpPath = `${path}.${process.pid}.${Date.now()}.tmp`;
+    try {
+      fs.writeFileSync(tmpPath, encrypted, { mode: 0o600 });
+      fs.renameSync(tmpPath, path);
+      try {
+        fs.chmodSync(path, 0o600);
+      } catch {
+        // Best effort on filesystems that do not support chmod
+      }
+    } catch (error) {
+      try {
+        if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+      } catch {
+        // Ignore cleanup errors
+      }
+      throw error;
+    }
   }
 
   private async getFallback(key: string): Promise<string | null> {
